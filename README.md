@@ -258,6 +258,7 @@ Before publishing a service for others to use, review:
 | authentik | [wodby/service-authentik](https://github.com/wodby/service-authentik) |
 | Keycloak | [wodby/service-keycloak](https://github.com/wodby/service-keycloak) |
 | Keycloak (buildable) | [wodby/service-keycloak-buildable](https://github.com/wodby/service-keycloak-buildable) |
+| OpenBao | [wodby/service-openbao](https://github.com/wodby/service-openbao) |
 
 ### Database administration
 
