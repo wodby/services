@@ -31,6 +31,10 @@ INFRASTRUCTURE_SUMMARIES = {
         "Envoy Gateway supplies the Kubernetes Gateway API control plane used "
         "for Wodby cluster ingress and application routing."
     ),
+    "service-external-secrets": (
+        "External Secrets Operator copies secrets from external secret managers "
+        "into the Kubernetes Secrets of Wodby app environments."
+    ),
     "service-frpc": (
         "FRPC supplies the client-side tunnel used by supported Wodby cluster "
         "networking configurations."

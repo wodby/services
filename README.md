@@ -306,6 +306,7 @@ user-created application stacks.
 | Kube State Metrics | [wodby/service-kube-state-metrics](https://github.com/wodby/service-kube-state-metrics) |
 | AWS LB Controller | [wodby/service-aws-lb-controller](https://github.com/wodby/service-aws-lb-controller) |
 | Envoy Gateway | [wodby/service-envoy-gateway](https://github.com/wodby/service-envoy-gateway) |
+| External Secrets Operator | [wodby/service-external-secrets](https://github.com/wodby/service-external-secrets) |
 | Ingress Nginx | [wodby/service-ingress-nginx](https://github.com/wodby/service-ingress-nginx) |
 | FRPC | [wodby/service-frpc](https://github.com/wodby/service-frpc) |
 
