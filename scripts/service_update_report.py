@@ -318,6 +318,16 @@ FALLBACK_VERSION_SOURCES: dict[str, dict[str, Any]] = {
         "current_field": "helm_version",
         "comparison": "major",
     },
+    "external-secrets": {
+        "label": "External Secrets Operator",
+        "source_label": "external-secrets/external-secrets GitHub tags",
+        "report_only": True,
+        "kind": "github_tags",
+        "owner": "external-secrets",
+        "repo": "external-secrets",
+        "current_field": "helm_version",
+        "comparison": "minor_family",
+    },
     "frpc": {
         "label": "FRP",
         "source_label": "fatedier/frp GitHub tags",
