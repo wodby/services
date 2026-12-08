@@ -270,16 +270,6 @@ FALLBACK_VERSION_SOURCES: dict[str, dict[str, Any]] = {
         "current_field": "tag",
         "comparison": "major",
     },
-    "openclaw": {
-        "label": "OpenClaw",
-        "source_label": "openclaw/openclaw GitHub tags",
-        "report_only": True,
-        "kind": "github_tags",
-        "owner": "openclaw",
-        "repo": "openclaw",
-        "current_field": "version",
-        "comparison": "major",
-    },
     "opensmtpd": {
         "label": "OpenSMTPD Portable",
         "source_label": "OpenSMTPD/OpenSMTPD GitHub tags",
@@ -389,6 +379,12 @@ FALLBACK_VERSION_SOURCES: dict[str, dict[str, Any]] = {
         "comparison": "minor_family",
     },
 }
+
+# Rolling option versions keep a fixed service option name while their Wodby
+# revision tag advances across version lines (for example Discourse monthly
+# `release` moving 2026.11-r34 -> 2026.12-r35, or OpenClaw `latest` moving
+# 2026-r33 -> 2027-r34).
+ROLLING_OPTION_VERSIONS = frozenset({"latest", "release"})
 
 WODBY_TAG_RE = re.compile(
     r"^(?P<base>\d+(?:\.\d+)*)"
@@ -2964,8 +2960,18 @@ class UpdateReportGenerator:
         current = WODBY_TAG_RE.fullmatch(configured or "")
         variant = current.group("variant") if current else None
         published = set(published_tags)
+        rolling = wanted in ROLLING_OPTION_VERSIONS
+        current_depth = len(current.group("base").split(".")) if current else None
+        current_base = parse_version(current.group("base")) if current else None
+        current_rev = (
+            int(current.group("release")[1:])
+            if current and current.group("release").startswith("r")
+            else None
+        )
 
         def pick(exact_only: bool, revisions: bool) -> str | None:
+            if rolling and (not revisions or current is None or current_base is None):
+                return None
             candidates: list[tuple[Version, Version, str]] = []
             for tag in published_tags:
                 match = WODBY_TAG_RE.fullmatch(tag)
@@ -2981,27 +2987,36 @@ class UpdateReportGenerator:
                     continue
                 if require_development and development_image_tag(tag) not in published:
                     continue
-                if exact_only:
+                if rolling:
+                    if len(base.split(".")) != current_depth:
+                        continue
+                elif exact_only:
                     if not exact_match(base, wanted):
                         continue
                 elif not family_match(base, wanted):
                     continue
                 parsed_base = parse_version(base)
                 parsed_release = parse_version(release[1:] if revisions else release)
-                if parsed_base is not None and parsed_release is not None:
-                    candidates.append((parsed_base, parsed_release, tag))
+                if parsed_base is None or parsed_release is None:
+                    continue
+                if rolling:
+                    if parsed_base < current_base:
+                        continue
+                    if parsed_base == current_base and current_rev is not None and int(release[1:]) < current_rev:
+                        continue
+                candidates.append((parsed_base, parsed_release, tag))
             if not candidates:
                 return None
             candidates.sort(reverse=True)
             return candidates[0][2]
 
-        revision = pick(True, True) or pick(False, True)
+        revision = pick(True, True) if rolling else (pick(True, True) or pick(False, True))
         if revision and current and current.group("release").startswith("r"):
             selected = WODBY_TAG_RE.fullmatch(revision)
             if (selected.group("base") == current.group("base")
                     and int(selected.group("release")[1:]) < int(current.group("release")[1:])):
                 return None
-        if revision or (current and current.group("release").startswith("r")):
+        if revision or rolling or (current and current.group("release").startswith("r")):
             return revision
         return pick(True, False) or pick(False, False)
 
@@ -3192,7 +3207,9 @@ class UpdateReportGenerator:
         configured_versions = [
             str(option.get("version"))
             for option in options
-            if isinstance(option, dict) and option.get("version") is not None
+            if isinstance(option, dict)
+            and option.get("version") is not None
+            and str(option.get("version")) not in ROLLING_OPTION_VERSIONS
         ]
         if not configured_versions:
             return result
@@ -3243,6 +3260,8 @@ class UpdateReportGenerator:
             if not isinstance(option, dict) or option.get("version") is None:
                 continue
             version = str(option.get("version"))
+            if version in ROLLING_OPTION_VERSIONS:
+                continue
             release = self.best_eol_release(product_data, version)
             if release is None:
                 message = (
