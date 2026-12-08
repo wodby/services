@@ -126,6 +126,8 @@ Before publishing a service for others to use, review:
 | Drupal PHP | [wodby/service-drupal-php](https://github.com/wodby/service-drupal-php) |
 | WordPress PHP | [wodby/service-wordpress-php](https://github.com/wodby/service-wordpress-php) |
 | Laravel PHP | [wodby/service-laravel-php](https://github.com/wodby/service-laravel-php) |
+| Laravel Go | [wodby/service-laravel-go](https://github.com/wodby/service-laravel-go) |
+| Laravel Rust | [wodby/service-laravel-rust](https://github.com/wodby/service-laravel-rust) |
 | Symfony PHP | [wodby/service-symfony-php](https://github.com/wodby/service-symfony-php) |
 | Matomo PHP | [wodby/service-matomo](https://github.com/wodby/service-matomo) |
 | Matomo (buildable) | [wodby/service-matomo-buildable](https://github.com/wodby/service-matomo-buildable) |
