@@ -261,6 +261,7 @@ Before publishing a service for others to use, review:
 | Keycloak | [wodby/service-keycloak](https://github.com/wodby/service-keycloak) |
 | Keycloak (buildable) | [wodby/service-keycloak-buildable](https://github.com/wodby/service-keycloak-buildable) |
 | OpenBao | [wodby/service-openbao](https://github.com/wodby/service-openbao) |
+| Vault | [wodby/service-vault](https://github.com/wodby/service-vault) |
 
 ### Database administration
 
