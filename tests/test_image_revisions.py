@@ -73,6 +73,66 @@ class ImageRevisionTest(unittest.TestCase):
         self.assertEqual(str(result[0][0]), "0.69")
         self.assertEqual(result[0][1], "0.69-r12")
 
+    def test_rolling_release_option_advances_across_monthly_lines(self):
+        tags = ["2026.7-r35", "2026.11-r34", "2026.12-r35", "2026.12.0-r0"]
+        self.assertEqual(self.pick(tags, tags, "release", "2026.11-r34"), "2026.12-r35")
+        # ESR numeric option still stays on 2026.7.
+        self.assertEqual(self.pick(tags, tags, "2026.7", "2026.7-r34"), "2026.7-r35")
+
+    def test_rolling_latest_option_advances_across_years_and_keeps_granularity(self):
+        tags = ["2026-r34", "2026.12-r34", "2026.12.6-r0"]
+        self.assertEqual(self.pick(tags, tags, "latest", "2026-r33"), "2026-r34")
+        next_year = ["2026-r34", "2027-r35", "2027.1-r35", "2027.1.0-r0"]
+        self.assertEqual(self.pick(next_year, next_year, "latest", "2026-r34"), "2027-r35")
+
+    def test_rolling_option_never_rolls_back(self):
+        older_line = ["2026.7-r36", "2026.11-r35"]
+        self.assertIsNone(self.pick(older_line, older_line, "release", "2026.12-r35"))
+        older_rev = ["2026.12-r34"]
+        self.assertIsNone(self.pick(older_rev, older_rev, "release", "2026.12-r35"))
+
+    def test_rolling_options_skip_eol_and_missing_source_notifications(self):
+        # Single rolling option (e.g. OpenClaw) produces no missing-EOL or missing-source warnings.
+        self.generator.resolve_eol_product_name = lambda _repo, _name: None
+        openclaw_res = self.generator.check_eol_options(
+            "service-openclaw",
+            "openclaw",
+            "service",
+            [{"version": "latest", "tag": "2026-r33", "default": True}],
+            [{"version": "latest", "tag": "2026-r33", "default": True}],
+            "",
+            "service.yml",
+        )
+        self.assertEqual(openclaw_res["warnings"], [])
+        self.assertEqual(
+            openclaw_res["notification_groups"],
+            {"major_version": [], "helm_major_version": [], "missing_eol": [], "missing_version_source": []},
+        )
+
+        # Mixed rolling + versioned ESR (e.g. Discourse) checks EOL only for 2026.7.
+        self.generator.resolve_eol_product_name = lambda _repo, _name: "discourse"
+        self.generator.get_eol_product_data = lambda _name: {
+            "label": "Discourse",
+            "releases": [{"name": "2026.7", "eolFrom": "2027-03-30", "isEol": False}],
+        }
+        discourse_res = self.generator.check_eol_options(
+            "service-discourse",
+            "discourse",
+            "service",
+            [
+                {"version": "release", "tag": "2026.11-r34", "default": True},
+                {"version": "2026.7", "tag": "2026.7-r34", "eol": "2027-03-30T00:00:00+00:00"},
+            ],
+            [
+                {"version": "release", "tag": "2026.11-r34", "default": True},
+                {"version": "2026.7", "tag": "2026.7-r34", "eol": "2027-03-30T00:00:00+00:00"},
+            ],
+            "",
+            "service.yml",
+        )
+        self.assertEqual(discourse_res["warnings"], [])
+        self.assertEqual(discourse_res["notification_groups"]["missing_eol"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
