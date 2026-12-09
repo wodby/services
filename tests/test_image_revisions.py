@@ -79,6 +79,15 @@ class ImageRevisionTest(unittest.TestCase):
         # ESR numeric option still stays on 2026.7.
         self.assertEqual(self.pick(tags, tags, "2026.7", "2026.7-r34"), "2026.7-r35")
 
+    def test_pinned_esr_channel_tracks_configured_line_without_jumping_to_monthly(self):
+        tags = ["2026.7-r34", "2026.7-r35", "2026.11-r35", "2026.12-r35", "2026.7.7-r1"]
+        self.assertEqual(self.pick(tags, tags, "esr", "2026.7-r34"), "2026.7-r35")
+        # Never rolls back within its configured line.
+        self.assertIsNone(self.pick(["2026.7-r34", "2026.12-r36"], ["2026.7-r34", "2026.12-r36"], "esr", "2026.7-r35"))
+        # Once explicitly moved to 2027.1, tracks 2027.1 revisions.
+        next_esr = ["2026.7-r40", "2027.1-r40", "2027.2-r40"]
+        self.assertEqual(self.pick(next_esr, next_esr, "esr", "2027.1-r39"), "2027.1-r40")
+
     def test_rolling_latest_option_advances_across_years_and_keeps_granularity(self):
         tags = ["2026-r34", "2026.12-r34", "2026.12.6-r0"]
         self.assertEqual(self.pick(tags, tags, "latest", "2026-r33"), "2026-r34")
@@ -132,6 +141,28 @@ class ImageRevisionTest(unittest.TestCase):
         )
         self.assertEqual(discourse_res["warnings"], [])
         self.assertEqual(discourse_res["notification_groups"]["missing_eol"], [])
+
+        # All-named-channel service (Discourse with release + esr) emits no EOL or source warnings.
+        discourse_channels_res = self.generator.check_eol_options(
+            "service-discourse",
+            "discourse",
+            "service",
+            [
+                {"version": "release", "tag": "2026.11-r34", "default": True},
+                {"version": "esr", "tag": "2026.7-r34"},
+            ],
+            [
+                {"version": "release", "tag": "2026.11-r34", "default": True},
+                {"version": "esr", "tag": "2026.7-r34"},
+            ],
+            "",
+            "service.yml",
+        )
+        self.assertEqual(discourse_channels_res["warnings"], [])
+        self.assertEqual(
+            discourse_channels_res["notification_groups"],
+            {"major_version": [], "helm_major_version": [], "missing_eol": [], "missing_version_source": []},
+        )
 
 
 if __name__ == "__main__":
