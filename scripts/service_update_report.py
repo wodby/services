@@ -385,6 +385,11 @@ FALLBACK_VERSION_SOURCES: dict[str, dict[str, Any]] = {
 # `release` moving 2026.11-r34 -> 2026.12-r35, or OpenClaw `latest` moving
 # 2026-r33 -> 2027-r34).
 ROLLING_OPTION_VERSIONS = frozenset({"latest", "release"})
+# Pinned channel option versions (such as Discourse `esr`) keep a fixed option
+# name while advancing revisions within their configured tag's version line
+# (2026.7-r34 -> 2026.7-r35) without jumping onto another line (2026.11-r35).
+PINNED_CHANNEL_OPTION_VERSIONS = frozenset({"esr"})
+NAMED_CHANNEL_OPTION_VERSIONS = ROLLING_OPTION_VERSIONS | PINNED_CHANNEL_OPTION_VERSIONS
 
 WODBY_TAG_RE = re.compile(
     r"^(?P<base>\d+(?:\.\d+)*)"
@@ -2961,6 +2966,11 @@ class UpdateReportGenerator:
         variant = current.group("variant") if current else None
         published = set(published_tags)
         rolling = wanted in ROLLING_OPTION_VERSIONS
+        pinned_channel = wanted in PINNED_CHANNEL_OPTION_VERSIONS
+        if pinned_channel:
+            if current is None or not current.group("release").startswith("r"):
+                return None
+            wanted = current.group("base")
         current_depth = len(current.group("base").split(".")) if current else None
         current_base = parse_version(current.group("base")) if current else None
         current_rev = (
@@ -3010,7 +3020,7 @@ class UpdateReportGenerator:
             candidates.sort(reverse=True)
             return candidates[0][2]
 
-        revision = pick(True, True) if rolling else (pick(True, True) or pick(False, True))
+        revision = pick(True, True) if (rolling or pinned_channel) else (pick(True, True) or pick(False, True))
         if revision and current and current.group("release").startswith("r"):
             selected = WODBY_TAG_RE.fullmatch(revision)
             if (selected.group("base") == current.group("base")
@@ -3209,7 +3219,7 @@ class UpdateReportGenerator:
             for option in options
             if isinstance(option, dict)
             and option.get("version") is not None
-            and str(option.get("version")) not in ROLLING_OPTION_VERSIONS
+            and str(option.get("version")) not in NAMED_CHANNEL_OPTION_VERSIONS
         ]
         if not configured_versions:
             return result
@@ -3260,7 +3270,7 @@ class UpdateReportGenerator:
             if not isinstance(option, dict) or option.get("version") is None:
                 continue
             version = str(option.get("version"))
-            if version in ROLLING_OPTION_VERSIONS:
+            if version in NAMED_CHANNEL_OPTION_VERSIONS:
                 continue
             release = self.best_eol_release(product_data, version)
             if release is None:
