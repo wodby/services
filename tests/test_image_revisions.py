@@ -115,7 +115,7 @@ class ImageRevisionTest(unittest.TestCase):
         self.assertEqual(openclaw_res["warnings"], [])
         self.assertEqual(
             openclaw_res["notification_groups"],
-            {"major_version": [], "helm_major_version": [], "missing_eol": [], "missing_version_source": []},
+            {"major_version": [], "helm_major_version": [], "missing_eol": [], "missing_version_source": [], "stale_eol": []},
         )
 
         # Mixed rolling + versioned ESR (e.g. Discourse) checks EOL only for 2026.7.
@@ -161,7 +161,7 @@ class ImageRevisionTest(unittest.TestCase):
         self.assertEqual(discourse_channels_res["warnings"], [])
         self.assertEqual(
             discourse_channels_res["notification_groups"],
-            {"major_version": [], "helm_major_version": [], "missing_eol": [], "missing_version_source": []},
+            {"major_version": [], "helm_major_version": [], "missing_eol": [], "missing_version_source": [], "stale_eol": []},
         )
 
 

@@ -420,12 +420,14 @@ NOTIFICATION_GROUP_ORDER = [
     "helm_major_version",
     "missing_version_source",
     "missing_eol",
+    "stale_eol",
 ]
 NOTIFICATION_GROUP_TITLES = {
     "major_version": "New Major Version Detected",
     "helm_major_version": "New Helm Major Version Detected",
     "missing_version_source": "No Source for Version Checks Found",
     "missing_eol": "No EOL Could Be Found",
+    "stale_eol": "EOL Date Needs Review",
 }
 
 
@@ -611,6 +613,18 @@ def family_match(base: str, wanted: str) -> bool:
 
 def normalized_manifest_eol(value: str) -> str:
     return f"{value}T00:00:00+00:00"
+
+
+def release_latest_patch(release: dict[str, Any]) -> tuple[str, str] | None:
+    """Return the name and ISO date of an endoflife.date release cycle's latest patch, when both are known."""
+    latest = release.get("latest")
+    if not isinstance(latest, dict):
+        return None
+    name = latest.get("name")
+    released = latest.get("date")
+    if not isinstance(released, str) or not ISO_DATE_RE.match(released):
+        return None
+    return (str(name or release.get("name") or ""), released)
 
 
 def eol_date_from_manifest(value: Any) -> str | None:
@@ -3285,6 +3299,23 @@ class UpdateReportGenerator:
 
             eol_from = release.get("eolFrom")
             if isinstance(eol_from, str) and ISO_DATE_RE.match(eol_from):
+                # A patch released after the listed EOL date means the date is stale, usually because the
+                # vendor's next release slipped (Mautic 7.2 kept getting patches after its planned EOL). Leave
+                # the manifest's `eol` as it is and ask for a manual review instead of marking a supported
+                # version as end-of-life.
+                latest_patch = release_latest_patch(release)
+                if latest_patch is not None and latest_patch[1] > eol_from:
+                    message = (
+                        f"{prefix}{product_label} `{release.get('name')}` got a patch (`{latest_patch[0]}` on "
+                        f"`{latest_patch[1]}`) after its listed EOL `{eol_from}`; manually review the `eol` "
+                        f"date for version `{version}`"
+                    )
+                    if should_notify_missing_eol_support:
+                        add_grouped_notification(result, "stale_eol", message)
+                    else:
+                        result["warnings"].append(message)
+                    continue
+
                 raw_option = updateable_options.get(version)
                 current_manifest_eol = raw_option.get("eol") if raw_option is not None else None
                 current_eol = eol_date_from_manifest(current_manifest_eol) if raw_option is not None else None
@@ -3961,6 +3992,7 @@ def generate_report(args: argparse.Namespace) -> dict[str, Any]:
             "helm_major_version_notifications": notification_group_totals["helm_major_version"],
             "missing_version_source_notifications": notification_group_totals["missing_version_source"],
             "missing_eol_notifications": notification_group_totals["missing_eol"],
+            "stale_eol_notifications": notification_group_totals["stale_eol"],
             "eol_updates": sum(1 for result in results if result.eol_updates),
             "major_updates": sum(1 for result in results if result.major_updates),
             "planned_releases": sum(
@@ -4015,6 +4047,7 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"{report['totals'].get('missing_version_source_notifications', 0)}"
     )
     lines.append(f"- Repos without EOL data: {report['totals'].get('missing_eol_notifications', 0)}")
+    lines.append(f"- Repos with EOL dates to review: {report['totals'].get('stale_eol_notifications', 0)}")
     lines.append(f"- Repos with planned git tag releases: {report['totals'].get('planned_releases', 0)}")
     lines.append(f"- Repos with manual-review dry-run diffs: {report['totals'].get('dry_run_updates', 0)}")
     lines.append(f"- Repos with git tag release blockers: {report['totals'].get('release_blockers', 0)}")

@@ -17,6 +17,7 @@ NOTIFICATION_GROUP_ORDER = [
     "helm_major_version",
     "missing_version_source",
     "missing_eol",
+    "stale_eol",
 ]
 RELEASES_ENABLED_NOTE = "The workflow applies these service changes and releases these git tags when the apply step succeeds."
 RELEASES_DISABLED_NOTE = (
@@ -29,6 +30,7 @@ NOTIFICATION_GROUP_TITLES = {
     "helm_major_version": "New Helm Major Version Detected",
     "missing_version_source": "No Source for Version Checks Found",
     "missing_eol": "No EOL Could Be Found",
+    "stale_eol": "EOL Date Needs Review",
 }
 
 
@@ -101,6 +103,9 @@ def event_counts(
         ),
         "missing_eol_notifications": sum(
             1 for item in items if (item.get("notification_groups") or {}).get("missing_eol")
+        ),
+        "stale_eol_notifications": sum(
+            1 for item in items if (item.get("notification_groups") or {}).get("stale_eol")
         ),
         "planned_releases": sum(
             1 for item in items if (item.get("planned_release") or {}).get("status") == "planned"
