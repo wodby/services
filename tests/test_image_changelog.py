@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from image_changelog import WodbyImageChangelog, render_changelog_entry  # noqa: E402
+from image_changelog import WodbyImageChangelog, excluded_by_title, render_changelog_entry  # noqa: E402
 from image_digests import parse_apk  # noqa: E402
 from service_update_report import render_image_change_notes, summarize_image_tag_changes  # noqa: E402
 
@@ -42,6 +42,12 @@ These releases fix 18 vulnerabilities.
     ("mariadb", "r37"): "MariaDB updates: 11.4.12 -> 11.4.13",
     ("redis", "r5"): "Alpine Linux updates: 3.21.10 -> 3.22.8 (except wodby/redis:8.6, wodby/redis:8.4)",
     ("loop", "r2"): "Base image wodby/loop: 1-r1 -> 1-r2\n",
+    ("php", "r19"): """Apache 2.4.72 security update; add amqp to PHP 8.6; update protobuf and PIE
+
+- amqp 2.3.0 for every PHP version. The PHP 8.6 images now include it.
+- protobuf 5.37.0 on PHP 8.2-8.5.
+""",
+    ("php", "r20"): "Add amqp to PHP 8.6; add OAuth to PHP 8.6\n\n- amqp 2.3.0.\n",
 }
 TAGS = {("php", "8.4-r18"), ("php", "8.4-r17")}
 
@@ -81,6 +87,35 @@ class WodbyImageChangelogTest(unittest.TestCase):
         self.assertEqual(len(changelog().collect("mariadb", "12.3-r19", "12.3-r20").entries), 1)
         self.assertEqual(changelog().collect("redis", "8.6-r4", "8.6-r5").entries, [])
         self.assertEqual(len(changelog().collect("redis", "7.4-r4", "7.4-r5").entries), 1)
+
+    def test_keeps_titles_that_also_describe_changes_for_every_version(self):
+        # One clause names PHP 8.6, but the others apply to every PHP version.
+        entries = changelog().collect("php", "8.5-r18", "8.5-r19").entries
+        self.assertEqual([(e.revision, e.title) for e in entries], [("r19", NOTES[("php", "r19")].splitlines()[0])])
+        self.assertEqual(entries[0].bullets, ["amqp 2.3.0 for every PHP version. The PHP 8.6 images now include it.", "protobuf 5.37.0 on PHP 8.2-8.5."])
+        # Every clause is limited to PHP 8.6, so the note doesn't apply to PHP 8.5.
+        self.assertEqual([e.revision for e in changelog().collect("php", "8.5-r19", "8.5-r20").entries], [])
+        self.assertEqual([e.revision for e in changelog().collect("php", "8.6-r19", "8.6-r20").entries], ["r20"])
+
+    def test_title_clauses_and_version_ranges(self):
+        cases = [
+            ("Update MongoDB, event and PIE; add OAuth to PHP 8.6", "php", "8.4", False),
+            ("Update SQL Server and MongoDB extensions; add PHP 8.6.0 version tags", "php", "8.2", False),
+            ("Add PHP 8.6.0 version tags", "php", "8.2", True),
+            ("Add Redis 8.12.1 and 8.10.4 images; rebuild existing Redis 8.x images", "redis", "8.6", False),
+            ("Add Redis 8.12.1 and 8.10.4 images; add Redis 8.8.5 images", "redis", "8.6", True),
+            ("Rebuild Python 3.11 through 3.15 images with refreshed Alpine packages", "python", "3.13", False),
+            ("Rebuild Python 3.11 through 3.15 images with refreshed Alpine packages", "python", "3.10", True),
+            ("Rebuild PHP 8.2-8.5 images.", "php", "8.3", False),
+            ("Rebuild PHP 8.2-8.5 images.", "php", "8.6", True),
+            ("Add Alpine 3.25, drop Alpine 3.21", "alpine", "3.24", True),
+            ("Republish the MariaDB 12.3.4 and 10.11.20 images", "mariadb", "11.4", True),
+            ("Alpine Linux updates: 3.24.2 -> 3.24.3 (except wodby/python:3.14)", "python", "3.14", True),
+            ("Alpine Linux updates: 3.24.2 -> 3.24.3 (except wodby/python:3.14)", "python", "3.13", False),
+        ]
+        for title, repo, line, excluded in cases:
+            with self.subTest(title=title, line=line):
+                self.assertEqual(excluded_by_title(title, repo, line), excluded)
 
     def test_maps_full_version_aliases_to_repository_releases(self):
         result = changelog().collect("mariadb", "11.4.12-r5", "11.4.13-r0")

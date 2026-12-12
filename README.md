@@ -46,6 +46,9 @@ update. A note that only records a new base image, such as
 `Base image wodby/alpine: 3.23-r17 -> 3.23-r18`, is followed into the base
 image's notes, recursively. Bullets and notes that name only other version lines
 (`Alpine 3.24` for an image on Alpine 3.23) or exclude the image are left out.
+A title that joins several changes with semicolons, such as
+`Apache 2.4.72 security update; add amqp to PHP 8.6`, leaves a note out only
+when every part names other version lines.
 When no note applies to a version, the notes compare the two images instead and
 list the version and package changes, or say there were none.
 
