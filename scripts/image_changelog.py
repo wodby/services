@@ -36,6 +36,10 @@ LEGACY_BASE_UPDATE_RE = re.compile(r"^Base image (?:stability|revision) tag upda
 EXCEPT_RE = re.compile(r"\(except (?P<images>[^)]*)\)", re.IGNORECASE)
 EXCEPT_IMAGE_RE = re.compile(r"(?:wodby/)?(?P<repo>[a-z0-9_.-]+):(?P<line>\d+(?:\.\d+)?)")
 VERSION_TOKEN_RE = re.compile(r"(?<![\w.])(?P<major>\d+)\.(?P<minor>\d+)(?:\.\d+)*")
+# `3.11 through 3.15`, `8.2-8.5`: a range of minor versions within one major version.
+VERSION_RANGE_RE = re.compile(
+    r"(?<![\w.])(?P<major>\d+)\.(?P<minor>\d+)\s*(?:through|-|–)\s*(?P<end_major>\d+)\.(?P<end_minor>\d+)(?!\w|\.\d)"
+)
 SSH_SIGNATURE_RE = re.compile(r"-----BEGIN SSH SIGNATURE-----.*?-----END SSH SIGNATURE-----", re.DOTALL)
 MAX_DEPTH = 4
 # Product names that release notes use for an image repository, when they differ from the name.
@@ -88,8 +92,31 @@ def bullet_applies(bullet: str, repo: str, line: str) -> bool:
     return leading.group("major") == line_parts[0]
 
 
+def title_clause_scope(clause: str, repo: str) -> list[tuple[str, str]] | None:
+    """The versions of this product that one title clause is limited to; None when it isn't limited.
+
+    A clause is limited when it names the product followed by versions (`add amqp to PHP 8.6`).
+    A range such as `Python 3.11 through 3.15` or `PHP 8.2-8.5` covers every minor version in it.
+    """
+    product = re.search(rf"\b{re.escape(product_name(repo))}\b", clause, re.IGNORECASE)
+    if not product:
+        return None
+    rest = clause[product.end():]
+    tokens = [(m.group("major"), m.group("minor")) for m in VERSION_TOKEN_RE.finditer(rest)]
+    for match in VERSION_RANGE_RE.finditer(rest):
+        if match.group("major") == match.group("end_major"):
+            first, last = int(match.group("minor")), int(match.group("end_minor"))
+            tokens.extend((match.group("major"), str(minor)) for minor in range(first, last + 1))
+    return tokens or None
+
+
 def excluded_by_title(title: str, repo: str, line: str) -> bool:
-    """A title excludes the line in use, or names this product's versions without it."""
+    """A title excludes the line in use, or names this product's versions without it.
+
+    A title can join several changes with semicolons (`Apache 2.4.72 security update; add amqp
+    to PHP 8.6`). The note is dropped only when every clause is limited to other versions of this
+    product: a clause that isn't limited to versions applies to every version line.
+    """
     match = EXCEPT_RE.search(title)
     if match and any(
         item.group("repo") == repo and item.group("line") == line
@@ -97,16 +124,16 @@ def excluded_by_title(title: str, repo: str, line: str) -> bool:
     ):
         return True
     title = EXCEPT_RE.sub("", title)
-    product = re.search(rf"\b{re.escape(product_name(repo))}\b", title, re.IGNORECASE)
-    if not product:
-        return False
-    tokens = [(m.group("major"), m.group("minor")) for m in VERSION_TOKEN_RE.finditer(title[product.end():])]
-    if not tokens:
-        return False
     line_parts = tuple(line.split("."))
-    if len(line_parts) == 2:
-        return line_parts not in tokens
-    return all(major != line_parts[0] for major, _minor in tokens)
+    for clause in title.split(";"):
+        tokens = title_clause_scope(clause, repo)
+        if tokens is None:
+            return False
+        if len(line_parts) == 2 and line_parts in tokens:
+            return False
+        if len(line_parts) == 1 and any(major == line_parts[0] for major, _minor in tokens):
+            return False
+    return True
 
 
 def split_note(message: str) -> tuple[str, list[str], list[re.Match[str]]]:
